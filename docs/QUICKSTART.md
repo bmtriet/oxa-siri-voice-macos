@@ -31,13 +31,19 @@ Simone     en-US
 
 ## 2. Start app
 
-Cách nhanh (chạy nền, có sẵn kiểm tra trạng thái):
+Cách nhanh (chạy nền + mở UI):
 
 ```bash
-./scripts/tts.sh start      # build + chạy nền tại http://127.0.0.1:8790
-./scripts/tts.sh status     # xem trạng thái + health
-./scripts/tts.sh restart
-./scripts/tts.sh stop
+./start.sh                  # build nếu cần, chạy nền, mở http://127.0.0.1:8790/
+./start.sh status           # xem trạng thái + health
+./start.sh stop             # dừng
+TTS_NO_OPEN=1 ./start.sh    # không tự mở browser
+```
+
+Hoặc double-click **`Siri TTS.command`** trong Finder (macOS). Quản lý chi tiết hơn:
+
+```bash
+./scripts/tts.sh start|stop|restart|status
 ```
 
 Hoặc chạy foreground:

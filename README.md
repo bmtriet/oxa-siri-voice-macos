@@ -44,9 +44,13 @@ Kiểm tra sau khi tải: `./bin/siritts --list-voices`. Khi server chạy, mở
 
 ```bash
 make                      # build bin/siritts
-./scripts/tts.sh start    # build + chạy API nền tại http://127.0.0.1:8790
+./start.sh                # build + chạy API nền + mở UI http://127.0.0.1:8790/
+# hoặc double-click "Siri TTS.command" trong Finder
 ./bin/siritts --list-voices
 ```
+
+`./start.sh stop` để dừng, `./start.sh status` để xem trạng thái,
+`TTS_NO_OPEN=1 ./start.sh` nếu không muốn tự mở browser.
 
 Kết quả trên máy này:
 
