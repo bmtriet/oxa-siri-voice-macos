@@ -1,0 +1,5 @@
+bin/
+.audio/
+*.wav
+*.mp3
+.DS_Store
