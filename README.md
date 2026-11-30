@@ -81,6 +81,9 @@ make run                     # http://127.0.0.1:8790
 | Method | Endpoint | Mô tả |
 |---|---|---|
 | GET | `/` | trang demo (nghe thử) |
+| GET | `/docs` | tài liệu API cho người và agent |
+| GET | `/openapi.json` | OpenAPI 3.1 (agent/tool tự sinh client) |
+| GET | `/llms.txt` | tóm tắt API dạng text cho LLM |
 | GET | `/health` | trạng thái + số voice |
 | GET | `/voices` | voice đã tải + nhãn `Siri Voice N`, ngôn ngữ, giọng mặc định |
 | POST | `/api/tts` | trả thẳng file **audio/mpeg** |
@@ -120,7 +123,9 @@ Response `/api/tts` kèm header `X-Voice`, `X-Duration`, `X-Audio-Id`, `X-Chars`
 
 Trang `/` là UI test: chọn giọng (Siri Voice 1–4), kéo Rate/Pitch/Volume, `Tạo MP3` để nghe
 trong trình duyệt hoặc `Phát trên máy` để phát qua loa; cuối trang có nút **Nghe thử** cho
-từng giọng đã tải. Phím tắt: `⌘/Ctrl + Enter` tạo, `Esc` dừng.
+từng giọng đã tải. Phím tắt: `⌘/Ctrl + Enter` tạo, `Esc` dừng. Nút **API docs** trên header
+mở `/docs` — có bảng endpoint, ví dụ curl/Python/JS, schema function-calling và link
+`/openapi.json`, `/llms.txt` để agent tự đọc và điều khiển.
 
 File mp3 được lưu ở `.audio/` (tự dọn, giữ 200 file gần nhất). Request được xử lý tuần tự
 để tránh tranh chấp daemon; tốc độ thực tế ~4–5× thời lượng audio.

@@ -175,6 +175,9 @@ curl -X POST http://127.0.0.1:8790/api/tts \
 | Method | Endpoint | Kết quả |
 |---|---|---|
 | GET | `/` | UI test |
+| GET | `/docs` | tài liệu API (người + agent) |
+| GET | `/openapi.json` | OpenAPI 3.1 |
+| GET | `/llms.txt` | tóm tắt API cho LLM |
 | GET | `/health` | trạng thái, số voice, voice mặc định |
 | GET | `/voices` | voice đã tải + nhãn `Siri Voice N` |
 | POST | `/api/tts` | `audio/mpeg` (mp3) |
@@ -194,7 +197,21 @@ curl -s -X POST http://127.0.0.1:8790/api/tts \
 # {"ok": false, "error": "siritts: voice 'Khong Co' is not installed (closest: Linh / vi-VN-u-sd-vnct)..."}
 ```
 
-## 5. Lọc ký tự `/`
+## 5. Cho agent điều khiển
+
+Agent có thể tự khám phá API qua:
+
+```bash
+curl -s http://127.0.0.1:8790/openapi.json     # OpenAPI 3.1
+curl -s http://127.0.0.1:8790/llms.txt         # tóm tắt text cho LLM
+open http://127.0.0.1:8790/docs                # bản HTML có ví dụ + schema tool
+```
+
+Luồng gợi ý: `GET /voices` (lấy `name` + `language`) → `POST /api/tts` hoặc
+`POST /api/tts/url`; chọn giọng bằng nhãn `Siri Voice N`. Server tự lọc `/`, request
+được xử lý tuần tự và lỗi trả `422` kèm `error`.
+
+## 6. Lọc ký tự `/`
 
 Server/CLI tự bỏ `/` (và `／ ⁄ ∕`) trước khi đọc, vì Siri phát âm thành "slash".
 Ví dụ `Mở /Users/ban/báo cáo.pdf` → `Mở Users ban báo cáo.pdf`.
@@ -202,7 +219,7 @@ Ví dụ `Mở /Users/ban/báo cáo.pdf` → `Mở Users ban báo cáo.pdf`.
 Muốn giữ nguyên thì dùng CLI: `./bin/siritts --text "a/b" --keep-slashes ...`.
 API không có cờ này (luôn lọc).
 
-## 6. Dừng app
+## 7. Dừng app
 
 ```bash
 ./scripts/tts.sh stop
@@ -210,7 +227,7 @@ API không có cờ này (luôn lọc).
 lsof -ti:8790 | xargs kill
 ```
 
-## 7. Sự cố thường gặp
+## 8. Sự cố thường gặp
 
 | Triệu chứng | Cách xử lý |
 |---|---|

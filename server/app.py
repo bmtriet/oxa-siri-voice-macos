@@ -31,6 +31,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+try:
+    from docs import DOCS_HTML, LLMS_TXT, OPENAPI
+except ImportError:  # imported as a package (python -m server.app)
+    from .docs import DOCS_HTML, LLMS_TXT, OPENAPI
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = ROOT / "bin" / "siritts"
 AUDIO_DIR = Path(os.environ.get("TTS_AUDIO_DIR", ROOT / ".audio"))
@@ -266,6 +271,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path in ("/docs", "/docs/"):
+            body = DOCS_HTML.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/openapi.json":
+            self._json(OPENAPI)
+            return
+        if path == "/llms.txt":
+            body = LLMS_TXT.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/health":
             voices = _safe_voices()
             self._json({"ok": True, "binary": str(Path(os.environ.get("TTS_BIN", DEFAULT_BIN))),
@@ -420,6 +446,9 @@ INDEX_HTML = """<!doctype html>
   h1 { font-size:20px; margin:0; letter-spacing:-.2px; }
   .pill { margin-left:auto; font-size:12px; color:var(--muted); background:var(--panel);
           border:1px solid var(--line); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+  .docs-link { font-size:12px; color:var(--accent); text-decoration:none; background:var(--panel);
+               border:1px solid var(--line); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+  .docs-link:hover { border-color:var(--accent); }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:16px;
           padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.18); }
   label { display:block; font-size:12px; color:var(--muted); margin-bottom:6px;
@@ -478,6 +507,7 @@ INDEX_HTML = """<!doctype html>
 <main>
   <header>
     <h1>Siri Voice TTS</h1>
+    <a class="docs-link" href="/docs" title="API docs, OpenAPI, llms.txt">API docs ↗</a>
     <span class="pill" id="defaultPill">đang tải…</span>
   </header>
 
