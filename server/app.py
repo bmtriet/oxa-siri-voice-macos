@@ -33,12 +33,15 @@ from urllib.parse import parse_qs, urlparse
 
 try:
     from docs import DOCS_HTML, LLMS_TXT, OPENAPI
+    from guide import GUIDE_HTML
 except ImportError:  # imported as a package (python -m server.app)
     from .docs import DOCS_HTML, LLMS_TXT, OPENAPI
+    from .guide import GUIDE_HTML
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = ROOT / "bin" / "siritts"
 AUDIO_DIR = Path(os.environ.get("TTS_AUDIO_DIR", ROOT / ".audio"))
+IMG_DIR = ROOT / "docs" / "img"
 MAX_TEXT = 5000
 MAX_FILES = 200
 
@@ -280,6 +283,18 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path in ("/guide", "/guide/"):
+            body = GUIDE_HTML.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/guide/img/"):
+            self._serve_image(path[len("/guide/img/"):])
+            return
         if path == "/openapi.json":
             self._json(OPENAPI)
             return
@@ -373,6 +388,20 @@ class Handler(BaseHTTPRequestHandler):
         if download:
             safe = re.sub(r"[^A-Za-z0-9._-]+", "_", download)
             self.send_header("Content-Disposition", f'attachment; filename="{safe}"')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _serve_image(self, name: str) -> None:
+        name = os.path.basename(name)
+        path = IMG_DIR / name
+        if not name.lower().endswith(".png") or not path.is_file():
+            self._error("image not found", 404)
+            return
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=3600")
         self.end_headers()
         self.wfile.write(data)
 
@@ -507,6 +536,7 @@ INDEX_HTML = """<!doctype html>
 <main>
   <header>
     <h1>Siri Voice TTS</h1>
+    <a class="docs-link" href="/guide" title="Bật thêm giọng Siri trong System Settings">Hướng dẫn</a>
     <a class="docs-link" href="/docs" title="API docs, OpenAPI, llms.txt">API docs ↗</a>
     <span class="pill" id="defaultPill">đang tải…</span>
   </header>

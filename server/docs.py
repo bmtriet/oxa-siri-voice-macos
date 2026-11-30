@@ -298,6 +298,7 @@ DOCS_HTML = """<!doctype html>
     <h1>API docs</h1>
     <nav class="nav">
       <a href="/">← UI test</a>
+      <a href="/guide">Hướng dẫn</a>
       <a href="/openapi.json">openapi.json</a>
       <a href="/llms.txt">llms.txt</a>
     </nav>
@@ -419,7 +420,8 @@ const buf = Buffer.from(await res.arrayBuffer());</code></pre>
   System Settings → Siri → Voice sẽ xuất hiện ở <code>/voices</code> ngay, không cần restart server.</p>
 
   <p style="margin-top:30px"><a href="/openapi.json">OpenAPI 3.1</a> ·
-     <a href="/llms.txt">llms.txt</a> · <a href="/">UI test</a></p>
+     <a href="/llms.txt">llms.txt</a> · <a href="/guide">Hướng dẫn bật voice</a> ·
+     <a href="/">UI test</a></p>
 </div>
 </html>
 """

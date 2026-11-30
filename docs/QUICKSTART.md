@@ -17,6 +17,9 @@ Kiểm tra:
 ./bin/siritts --list-voices
 ```
 
+Cần bật/tải thêm voice? Mở **System Settings → Apple Intelligence & Siri → Voice**, hoặc xem
+hướng dẫn có ảnh tại **http://127.0.0.1:8790/guide** (ảnh cũng nằm trong `docs/img/`).
+
 ```
 default: vi-VN-u-sd-vnct / vi-VN-C
 vi-VN-A    vi-VN               # Siri Voice 1
@@ -175,6 +178,7 @@ curl -X POST http://127.0.0.1:8790/api/tts \
 | Method | Endpoint | Kết quả |
 |---|---|---|
 | GET | `/` | UI test |
+| GET | `/guide` | hướng dẫn bật thêm voice (kèm ảnh) |
 | GET | `/docs` | tài liệu API (người + agent) |
 | GET | `/openapi.json` | OpenAPI 3.1 |
 | GET | `/llms.txt` | tóm tắt API cho LLM |

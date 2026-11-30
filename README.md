@@ -9,6 +9,9 @@ Máy hiện tại đang cấu hình Siri Voice 3 (`vi-VN-C`, neural/premium).
 > **Bắt đầu nhanh:** [docs/QUICKSTART.md](docs/QUICKSTART.md) — start app bằng script, ví dụ
 > `curl` để tạo mp3/wav, chọn giọng, xem header, phát trên loa và xử lý lỗi.
 
+> **Chỉ hỗ trợ macOS.** App gọi daemon `SiriTTSService` của Apple nên không có bản Windows/Linux.
+> Bạn dùng Windows vui lòng tìm repo khác nhé :D
+
 ```
 text ──► sirittsd (Siri TTS) ──► Opus/PCM ──► WAV ──► mp3 ──► /api/tts | /api/speak
 ```
@@ -20,6 +23,22 @@ text ──► sirittsd (Siri TTS) ──► Opus/PCM ──► WAV ──► mp
 - Xcode Command Line Tools (`xcode-select --install`).
 - `libopus` để giải mã luồng âm thanh: `brew install opus`
 - `ffmpeg` (hoặc `lame`) để encode mp3: `brew install ffmpeg`
+
+## Bật thêm giọng Siri
+
+Mở **System Settings → Apple Intelligence & Siri → Voice**, chọn ngôn ngữ (ví dụ Tiếng Việt)
+rồi bấm tải các voice:
+
+<img src="docs/img/siri-voice-list.png" width="560" alt="Danh sách giọng Siri trong System Settings: Linh Enhanced, Siri Voice 1/2, Vietnamese (Can Tho) Voice 3/4">
+
+- ☁︎ = chưa tải (bấm để tải); “Using 59,8 MB” = đã tải.
+- Voice 3/4 nằm dưới nhóm **Vietnamese (Can Tho, Vietnam)** — vẫn là tiếng Việt, app tự nhận đúng.
+- Dấu ✓ là giọng Siri đang dùng; các voice khác vẫn gọi được qua app.
+
+<img src="docs/img/siri-voice-detail.png" width="560" alt="Bảng Voice, Rate, Pitch, Speech Volume của tiếng Việt">
+
+Kiểm tra sau khi tải: `./bin/siritts --list-voices`. Khi server chạy, mở
+**http://127.0.0.1:8790/guide** để xem hướng dẫn có ảnh và cách xử lý sự cố.
 
 ## Cài đặt
 
@@ -81,6 +100,7 @@ make run                     # http://127.0.0.1:8790
 | Method | Endpoint | Mô tả |
 |---|---|---|
 | GET | `/` | trang demo (nghe thử) |
+| GET | `/guide` | hướng dẫn bật thêm voice (kèm ảnh System Settings) |
 | GET | `/docs` | tài liệu API cho người và agent |
 | GET | `/openapi.json` | OpenAPI 3.1 (agent/tool tự sinh client) |
 | GET | `/llms.txt` | tóm tắt API dạng text cho LLM |
