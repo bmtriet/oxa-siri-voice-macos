@@ -98,7 +98,7 @@ curl -X POST http://127.0.0.1:8790/api/tts \
   -d '{
         "text": "Chào buổi sáng, hôm nay trời đẹp.",
         "voice": "Siri Voice 3",
-        "rate": 1.1,
+        "speed": 1.5,
         "pitch": 1.0,
         "volume": 0.9
       }' \
@@ -110,7 +110,8 @@ curl -X POST http://127.0.0.1:8790/api/tts \
 | `text` | string | — | bắt buộc, tối đa 5000 ký tự |
 | `voice` | string | giọng Siri đang chọn | `Siri Voice 1..4`, `vi-VN-A..D`, `Linh` |
 | `lang` | string | theo voice / cài đặt Siri | `vi-VN`, `vi-VN-u-sd-vnct`, `en-US` |
-| `rate` | number | `1.0` | ~0.5–1.6 |
+| `speed` | number | `1.0` | **0.25–4.0**, giữ nguyên cao độ (atempo) |
+| `rate` | number | — | *deprecated* — alias cũ của `speed` |
 | `pitch` | number | `1.0` | ~0.5–2.0 |
 | `volume` | number | `1.0` | 0–1 |
 
@@ -120,8 +121,9 @@ curl -X POST http://127.0.0.1:8790/api/tts \
 # Header trả về: X-Voice, X-Duration, X-Audio-Id, X-Chars
 curl -D - -o out.mp3 -X POST http://127.0.0.1:8790/api/tts \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Kiểm tra header."}'
+  -d '{"text":"Kiểm tra header.","speed":1.5}'
 
+# Header gồm: X-Voice, X-Duration (sau khi đổi tốc độ), X-Audio-Id, X-Chars, X-Speed
 # Content-Disposition: attachment; filename="ban-tin.mp3"
 curl -OJ -X POST 'http://127.0.0.1:8790/api/tts?download=ban-tin.mp3' \
   -H 'Content-Type: application/json' \
@@ -133,7 +135,7 @@ curl -OJ -X POST 'http://127.0.0.1:8790/api/tts?download=ban-tin.mp3' \
 ```bash
 curl -s -X POST http://127.0.0.1:8790/api/tts/url \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Kiểm tra endpoint URL.","rate":1.05}'
+  -d '{"text":"Kiểm tra endpoint URL.","speed":1.2}'
 ```
 
 ```json

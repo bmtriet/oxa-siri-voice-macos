@@ -6,7 +6,7 @@ OPENAPI = {
     "openapi": "3.1.0",
     "info": {
         "title": "Siri Voice TTS",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "description": (
             "Local API that renders text to MP3 with the macOS Siri voices "
             "(Siri Voice 1-4) through the SiriTTSService daemon. "
@@ -55,6 +55,7 @@ OPENAPI = {
                             "X-Duration": {"schema": {"type": "number"}, "description": "Seconds"},
                             "X-Audio-Id": {"schema": {"type": "string"}, "description": "Id under /audio/"},
                             "X-Chars": {"schema": {"type": "integer"}, "description": "Characters after filtering"},
+                            "X-Speed": {"schema": {"type": "number"}, "description": "Applied playback speed"},
                         },
                         "content": {"audio/mpeg": {"schema": {"type": "string", "format": "binary"}}},
                     },
@@ -153,7 +154,20 @@ OPENAPI = {
                         "description": "Siri Voice 1-4, voice name (vi-VN-B), 'Linh', or empty for the default.",
                     },
                     "lang": {"type": "string", "description": "e.g. vi-VN or vi-VN-u-sd-vnct; defaults to the voice."},
-                    "rate": {"type": "number", "default": 1.0, "minimum": 0.5, "maximum": 1.6},
+                    "speed": {
+                        "type": "number",
+                        "default": 1.0,
+                        "minimum": 0.25,
+                        "maximum": 4.0,
+                        "description": "Playback speed; pitch is preserved (ffmpeg atempo).",
+                    },
+                    "rate": {
+                        "type": "number",
+                        "minimum": 0.25,
+                        "maximum": 4.0,
+                        "deprecated": True,
+                        "description": "Deprecated alias of speed. The daemon's own rate has a dead zone (1.0-2.0).",
+                    },
                     "pitch": {"type": "number", "default": 1.0, "minimum": 0.5, "maximum": 2.0},
                     "volume": {"type": "number", "default": 1.0, "minimum": 0.0, "maximum": 1.0},
                 },
@@ -228,11 +242,12 @@ OpenAPI: http://127.0.0.1:8790/openapi.json
 5. POST /api/stop         -> stop playback.
 
 ## Request (POST, JSON)
-{ "text": "Xin chào", "voice": "Siri Voice 3", "rate": 1.0, "pitch": 1.0, "volume": 1.0 }
+{ "text": "Xin chào", "voice": "Siri Voice 3", "speed": 1.0, "pitch": 1.0, "volume": 1.0 }
 - text: required, <= 5000 chars, '/' is stripped before synthesis.
 - voice: "Siri Voice 1".."Siri Voice 4", a voice name like "vi-VN-B", "Linh", or omit for the default.
 - lang: optional, e.g. "vi-VN" or "vi-VN-u-sd-vnct"; strongly recommended alongside a voice name.
-- rate 0.5-1.6 (1.0), pitch 0.5-2.0 (1.0), volume 0-1 (1.0).
+- speed 0.25-4.0 (1.0, pitch preserved), pitch 0.5-2.0 (1.0), volume 0-1 (1.0).
+- `rate` is a deprecated alias of `speed` (the daemon's own rate is not linear).
 
 ## Example
 curl -X POST http://127.0.0.1:8790/api/tts -H 'Content-Type: application/json' \\
@@ -330,7 +345,8 @@ curl -X POST http://127.0.0.1:8790/api/tts \\
     <tr><td><code>text</code></td><td>string</td><td>—</td><td>bắt buộc, ≤ 5000 ký tự; <code>/</code> bị lọc tự động</td></tr>
     <tr><td><code>voice</code></td><td>string</td><td>giọng Siri đang chọn</td><td><code>Siri Voice 1..4</code>, <code>vi-VN-A..D</code>, <code>Linh</code></td></tr>
     <tr><td><code>lang</code></td><td>string</td><td>theo voice</td><td><code>vi-VN</code>, <code>vi-VN-u-sd-vnct</code>, <code>en-US</code></td></tr>
-    <tr><td><code>rate</code></td><td>number</td><td>1.0</td><td>0.5–1.6</td></tr>
+    <tr><td><code>speed</code></td><td>number</td><td>1.0</td><td>0.25–4.0, giữ nguyên cao độ (atempo)</td></tr>
+    <tr><td><code>rate</code></td><td>number</td><td>—</td><td><em>deprecated</em> — alias cũ của <code>speed</code></td></tr>
     <tr><td><code>pitch</code></td><td>number</td><td>1.0</td><td>0.5–2.0</td></tr>
     <tr><td><code>volume</code></td><td>number</td><td>1.0</td><td>0–1</td></tr>
   </table>
@@ -339,7 +355,7 @@ curl -X POST http://127.0.0.1:8790/api/tts \\
   <h3>Gen mp3 với giọng cụ thể</h3>
   <pre><code>curl -X POST http://127.0.0.1:8790/api/tts \\
   -H 'Content-Type: application/json' \\
-  -d '{"text":"Đây là giọng Siri số hai.","voice":"Siri Voice 2","rate":1.05,"volume":0.9}' \\
+  -d '{"text":"Đây là giọng Siri số hai.","voice":"Siri Voice 2","speed":1.15,"volume":0.9}' \\
   -o voice2.mp3
 
 curl -D - -o voice4.mp3 -X POST http://127.0.0.1:8790/api/tts \\
@@ -369,7 +385,8 @@ curl -s -X POST http://127.0.0.1:8790/api/stop</code></pre>
       <li>Khi user nói “giọng 2”, gửi <code>{"voice":"Siri Voice 2"}</code>; nếu dùng mã, gửi kèm <code>lang</code> tương ứng.</li>
       <li>Chọn <code>/api/tts/url</code> nếu agent chỉ cần metadata/URL; chọn <code>/api/tts</code> nếu cần bytes mp3.</li>
       <li>Không tự lọc <code>/</code> — server đã lọc; đừng gửi text rỗng sau khi lọc.</li>
-      <li>Xử lý lỗi: <code>422</code> kèm <code>error</code> (voice chưa tải, text rỗng, timeout…).</li>
+      <li>Đổi tốc độ bằng <code>speed</code> (0.25–4.0, giữ cao độ); đừng dùng <code>rate</code> vì là alias cũ.</li>
+      <li>Xử lý lỗi: <code>422</code> kèm <code>error</code> (voice chưa tải, text rỗng, speed ngoài khoảng, timeout…).</li>
     </ul>
     <p>Schema function-calling tối giản:</p>
     <pre><code>{
@@ -382,7 +399,7 @@ curl -s -X POST http://127.0.0.1:8790/api/stop</code></pre>
       "text":   {"type": "string", "description": "max 5000 chars"},
       "voice":  {"type": "string", "description": "Siri Voice 1-4 or vi-VN-A..D"},
       "lang":   {"type": "string", "description": "e.g. vi-VN"},
-      "rate":   {"type": "number", "default": 1.0},
+      "speed":  {"type": "number", "default": 1.0},
       "pitch":  {"type": "number", "default": 1.0},
       "volume": {"type": "number", "default": 1.0}
     }

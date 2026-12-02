@@ -111,7 +111,7 @@ typedef struct {
     const char *language;
     const char *out;
     const char *format;   // wav | mp3
-    float rate;
+    float speed;
     float pitch;
     float volume;
     BOOL listVoices;
@@ -266,6 +266,37 @@ static NSString *findTool(NSString *name) {
     return nil;
 }
 
+static NSString *atempoFilter(double speed) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    double s = speed;
+    while (s > 2.0 + 1e-9) { [parts addObject:@"atempo=2.0"]; s /= 2.0; }
+    while (s < 0.5 - 1e-9) { [parts addObject:@"atempo=0.5"]; s /= 0.5; }
+    if (fabs(s - 1.0) > 1e-3) [parts addObject:[NSString stringWithFormat:@"atempo=%.4f", s]];
+    return parts.count ? [parts componentsJoinedByString:@","] : nil;
+}
+
+static double probeDuration(NSString *path, double fallback) {
+    NSString *tool = findTool(@"ffprobe");
+    if (!tool) return fallback;
+    NSTask *task = [NSTask new];
+    task.launchPath = tool;
+    task.arguments = @[ @"-v", @"error", @"-show_entries", @"format=duration",
+                        @"-of", @"default=nw=1:nk=1", path ];
+    NSPipe *pipe = [NSPipe pipe];
+    task.standardOutput = pipe;
+    task.standardError = [NSPipe pipe];
+    @try {
+        [task launch];
+        [task waitUntilExit];
+    } @catch (NSException *e) {
+        return fallback;
+    }
+    NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    double value = text.doubleValue;
+    return value > 0 ? value : fallback;
+}
+
 static int runExternal(NSString *tool, NSArray<NSString *> *args) {
     NSTask *task = [NSTask new];
     task.launchPath = tool;
@@ -307,7 +338,8 @@ static void usage(void) {
         "  --lang LANG            voice language, default from Siri settings\n"
         "  --out PATH             output file (default: out.wav / out.mp3)\n"
         "  --format wav|mp3       output format (default: wav)\n"
-        "  --rate F               speech rate (default 1.0)\n"
+        "  --speed F              playback speed 0.25-4.0, pitch preserved (default 1.0)\n"
+        "  --rate F               deprecated alias of --speed\n"
         "  --pitch F              pitch (default 1.0)\n"
         "  --volume F             volume 0..1 (default 1.0)\n"
         "  --list-voices          list downloaded Siri voices\n"
@@ -318,7 +350,7 @@ static void usage(void) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         Options o = {0};
-        o.rate = 1.0f;
+        o.speed = 1.0f;
         o.pitch = 1.0f;
         o.volume = 1.0f;
         o.format = "wav";
@@ -332,7 +364,8 @@ int main(int argc, const char *argv[]) {
             else if (!strcmp(a, "--lang") && hasNext) o.language = argv[++i];
             else if (!strcmp(a, "--out") && hasNext) o.out = argv[++i];
             else if (!strcmp(a, "--format") && hasNext) o.format = argv[++i];
-            else if (!strcmp(a, "--rate") && hasNext) o.rate = (float)atof(argv[++i]);
+            else if (!strcmp(a, "--speed") && hasNext) o.speed = (float)atof(argv[++i]);
+            else if (!strcmp(a, "--rate") && hasNext) o.speed = (float)atof(argv[++i]);
             else if (!strcmp(a, "--pitch") && hasNext) o.pitch = (float)atof(argv[++i]);
             else if (!strcmp(a, "--volume") && hasNext) o.volume = (float)atof(argv[++i]);
             else if (!strcmp(a, "--list-voices")) o.listVoices = YES;
@@ -392,6 +425,10 @@ int main(int argc, const char *argv[]) {
         }
 
         if (!o.text && !o.textFile) { usage(); return 64; }
+        if (o.speed < 0.25f || o.speed > 4.0f) {
+            fprintf(stderr, "siritts: speed must be between 0.25 and 4.0\n");
+            return 64;
+        }
 
         NSString *text = o.text ? @(o.text) : nil;
         if (!text) {
@@ -435,7 +472,6 @@ int main(int argc, const char *argv[]) {
         id ralloc = send0((id)requestClass, "alloc");
         id request = ((id (*)(id, SEL, id, id))objc_msgSend)(ralloc, sel_registerName("initWithText:voice:"),
                                                              text, voice);
-        if (o.rate != 1.0f) sendf1(request, "setRate:", o.rate);
         if (o.pitch != 1.0f) sendf1(request, "setPitch:", o.pitch);
         sendf1(request, "setVolume:", o.volume);
 
@@ -477,6 +513,13 @@ int main(int argc, const char *argv[]) {
         uint32_t channels = gFormat.mChannelsPerFrame ?: 1;
         NSString *format = @(o.format);
         BOOL wantMp3 = [format isEqualToString:@"mp3"];
+        double speed = o.speed;
+        NSString *af = atempoFilter(speed);
+        if (af && !findTool(@"ffmpeg")) {
+            fprintf(stderr, "siritts: speed != 1.0 requires ffmpeg (brew install ffmpeg)\n");
+            return 5;
+        }
+
         NSString *outPath = o.out ? @(o.out) : (wantMp3 ? @"out.mp3" : @"out.wav");
         NSString *wavPath = wantMp3 ? [NSTemporaryDirectory() stringByAppendingPathComponent:
                                        [NSString stringWithFormat:@"siritts-%d.wav", getpid()]] : outPath;
@@ -491,27 +534,44 @@ int main(int argc, const char *argv[]) {
             NSString *lame = findTool(@"lame");
             int status = -1;
             if (ffmpeg) {
-                status = runExternal(ffmpeg, @[ @"-hide_banner", @"-loglevel", @"error", @"-y", @"-i", wavPath,
-                                                 @"-codec:a", @"libmp3lame", @"-b:a", @"128k", @"-ar", @"44100", outPath ]);
+                NSMutableArray *args = [@[ @"-hide_banner", @"-loglevel", @"error", @"-y", @"-i", wavPath ] mutableCopy];
+                if (af) [args addObjectsFromArray:@[ @"-filter:a", af ]];
+                [args addObjectsFromArray:@[ @"-codec:a", @"libmp3lame", @"-b:a", @"128k", @"-ar", @"44100", outPath ]];
+                status = runExternal(ffmpeg, args);
             }
-            if (status != 0 && lame) {
+            if (status != 0 && lame && !af) {
                 [[NSFileManager defaultManager] removeItemAtPath:outPath error:nil];
                 status = runExternal(lame, @[ @"--quiet", @"-b", @"128", wavPath, outPath ]);
             }
             [[NSFileManager defaultManager] removeItemAtPath:wavPath error:nil];
             if (status != 0) {
-                fprintf(stderr, "siritts: mp3 encoding failed (install ffmpeg or lame: brew install ffmpeg)\n");
+                fprintf(stderr, "siritts: mp3 encoding failed (install ffmpeg: brew install ffmpeg)\n");
                 return 5;
             }
+        } else if (af) {
+            NSString *tmp = [wavPath stringByAppendingString:@".speed.wav"];
+            int status = runExternal(findTool(@"ffmpeg"),
+                                     @[ @"-hide_banner", @"-loglevel", @"error", @"-y", @"-i", wavPath,
+                                        @"-filter:a", af, @"-c:a", @"pcm_s16le",
+                                        @"-ar", [NSString stringWithFormat:@"%u", sampleRate],
+                                        @"-ac", [NSString stringWithFormat:@"%u", channels], tmp ]);
+            if (status != 0 || ![[NSFileManager defaultManager] fileExistsAtPath:tmp]) {
+                fprintf(stderr, "siritts: speed post-processing failed\n");
+                return 5;
+            }
+            [[NSFileManager defaultManager] removeItemAtPath:wavPath error:nil];
+            [[NSFileManager defaultManager] moveItemAtPath:tmp toPath:wavPath error:nil];
         }
 
-        double duration = (double)pcm.length / (2.0 * channels * sampleRate);
+        double baseDuration = (double)pcm.length / (2.0 * channels * sampleRate);
+        double duration = probeDuration(outPath, af ? baseDuration / speed : baseDuration);
         if (o.json) {
             NSDictionary *info = @{ @"file": outPath,
                                     @"voice": resolvedName ?: @"",
                                     @"language": language ?: @"",
                                     @"sampleRate": @(sampleRate),
                                     @"duration": @(duration),
+                                    @"speed": @(o.speed),
                                     @"chunks": @(gChunks),
                                     @"chars": @(text.length) };
             NSData *json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];

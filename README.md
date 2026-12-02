@@ -76,15 +76,17 @@ Simone     en-US
 ./bin/siritts --text "Hello" --voice "Siri Voice 3" --format mp3 --out en.mp3
 ./bin/siritts --text "Xin chào" --voice "Linh"  --format mp3 --out linh.mp3
 
-# Tốc độ / cao độ / âm lượng (rate 1.0 = bình thường)
-./bin/siritts --text "Tin mới" --rate 1.15 --pitch 1.0 --volume 0.9 --format mp3 --out news.mp3
+# Tốc độ / cao độ / âm lượng (speed 1.0 = bình thường, 0.25–4.0, giữ cao độ)
+./bin/siritts --text "Tin mới" --speed 1.5 --pitch 1.0 --volume 0.9 --format mp3 --out news.mp3
 
 # Text từ file hoặc stdin, kết quả JSON
 echo "Nội dung dài..." | ./bin/siritts --text-file - --format mp3 --out long.mp3 --json
 ```
 
 Tùy chọn: `--text`, `--text-file -`, `--voice`, `--lang`, `--out`, `--format wav|mp3`,
-`--rate`, `--pitch`, `--volume`, `--list-voices`, `--json`, `--keep-slashes`.
+`--speed`, `--pitch`, `--volume`, `--list-voices`, `--json`, `--keep-slashes`.
+`--rate` vẫn nhận nhưng là alias cũ của `--speed` (daemon rate có vùng chết 1.0–2.0 nên
+không còn dùng trực tiếp).
 
 ### Tự lọc ký tự `/`
 
@@ -119,10 +121,12 @@ make run                     # http://127.0.0.1:8790
 Body JSON cho các endpoint POST:
 
 ```json
-{ "text": "Xin chào", "voice": "Siri Voice 3", "rate": 1.0, "pitch": 1.0, "volume": 1.0 }
+{ "text": "Xin chào", "voice": "Siri Voice 3", "speed": 1.0, "pitch": 1.0, "volume": 1.0 }
 ```
 
 `voice` có thể là `Siri Voice 3`, `vi-VN-C`, `Linh`, hoặc bỏ trống để dùng giọng mặc định.
+`speed` trong khoảng **0.25–4.0**, giữ nguyên cao độ (xử lý bằng `ffmpeg atempo`);
+`rate` là alias cũ của `speed`. Response có `speed` + `duration` sau khi đổi, header `X-Speed`.
 
 ```bash
 # Tải mp3
@@ -133,7 +137,7 @@ curl -X POST http://127.0.0.1:8790/api/tts \
 # Lấy URL rồi phát trong trình duyệt
 curl -X POST http://127.0.0.1:8790/api/tts/url \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Xin chào","rate":1.1}'
+  -d '{"text":"Xin chào","speed":1.2}'
 
 # Phát ngay trên máy
 curl -X POST http://127.0.0.1:8790/api/speak \

@@ -54,7 +54,24 @@ class TTSError(RuntimeError):
     pass
 
 
-def synthesize(text: str, voice: str = "", lang: str = "", rate: float = 1.0,
+def probe_duration(path: Path) -> float | None:
+    """Seconds of the final file (after speed post-processing), via ffprobe."""
+    tool = shutil.which("ffprobe")
+    if not tool:
+        return None
+    proc = subprocess.run(
+        [tool, "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=nw=1:nk=1", str(path)],
+        capture_output=True, text=True,
+    )
+    try:
+        value = float(proc.stdout.strip())
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
+def synthesize(text: str, voice: str = "", lang: str = "", speed: float = 1.0,
                pitch: float = 1.0, volume: float = 1.0) -> dict:
     """Run bin/siritts and return {'file', 'duration', 'voice', 'language', ...}."""
     text = (text or "").strip()
@@ -76,8 +93,8 @@ def synthesize(text: str, voice: str = "", lang: str = "", rate: float = 1.0,
         args += ["--voice", voice]
     if lang:
         args += ["--lang", lang]
-    if rate != 1.0:
-        args += ["--rate", str(rate)]
+    if speed != 1.0:
+        args += ["--speed", f"{speed:g}"]
     if pitch != 1.0:
         args += ["--pitch", str(pitch)]
     if volume != 1.0:
@@ -98,6 +115,10 @@ def synthesize(text: str, voice: str = "", lang: str = "", rate: float = 1.0,
     info["file"] = str(out_path)
     info["id"] = audio_id
     info["url"] = f"/audio/{audio_id}.mp3"
+    info["speed"] = speed
+    duration = probe_duration(out_path)
+    if duration is not None:
+        info["duration"] = duration
     prune_audio()
     return info
 
@@ -216,7 +237,7 @@ def _safe_voices() -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "siritts-api/1.1"
+    server_version = "siritts-api/1.2"
     protocol_version = "HTTP/1.1"
 
     # ---------- helpers ----------
@@ -337,14 +358,18 @@ class Handler(BaseHTTPRequestHandler):
             voice = str(params.get("voice", "") or "")
             lang = str(params.get("lang", "") or "")
             try:
-                rate = float(params.get("rate", 1.0) or 1.0)
+                raw_speed = params.get("speed", params.get("rate", 1.0))
+                speed = float(raw_speed if raw_speed not in (None, "") else 1.0)
                 pitch = float(params.get("pitch", 1.0) or 1.0)
                 volume = float(params.get("volume", 1.0) or 1.0)
             except (TypeError, ValueError):
-                self._error("rate/pitch/volume must be numbers")
+                self._error("speed/pitch/volume must be numbers", 422)
+                return
+            if not (0.25 <= speed <= 4.0):
+                self._error("speed must be between 0.25 and 4.0", 422)
                 return
             try:
-                info = synthesize(text, voice, lang, rate, pitch, volume)
+                info = synthesize(text, voice, lang, speed, pitch, volume)
             except TTSError as exc:
                 self._error(str(exc), 422)
                 return
@@ -379,12 +404,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Expose-Headers", "X-Voice, X-Duration, X-Audio-Id, X-Chars")
+        self.send_header("Access-Control-Expose-Headers", "X-Voice, X-Duration, X-Audio-Id, X-Chars, X-Speed")
         if info:
             self.send_header("X-Voice", str(info.get("voice", "")))
             self.send_header("X-Duration", f"{float(info.get('duration', 0)):.3f}")
             self.send_header("X-Audio-Id", str(info.get("id", "")))
             self.send_header("X-Chars", str(info.get("chars", "")))
+            self.send_header("X-Speed", f"{float(info.get('speed', 1.0)):g}")
         if download:
             safe = re.sub(r"[^A-Za-z0-9._-]+", "_", download)
             self.send_header("Content-Disposition", f'attachment; filename="{safe}"')
@@ -555,8 +581,8 @@ INDEX_HTML = """<!doctype html>
         <select id="voice"></select>
       </div>
       <div class="sliders">
-        <div class="slider"><label>Rate <span class="val" id="rateVal">1.00</span></label>
-          <input id="rate" type="range" min="0.5" max="1.6" step="0.05" value="1"></div>
+        <div class="slider"><label>Speed <span class="val" id="speedVal">1.00</span></label>
+          <input id="speed" type="range" min="0.25" max="4" step="0.05" value="1"></div>
         <div class="slider"><label>Pitch <span class="val" id="pitchVal">1.00</span></label>
           <input id="pitch" type="range" min="0.5" max="2" step="0.05" value="1"></div>
         <div class="slider"><label>Volume <span class="val" id="volumeVal">1.00</span></label>
@@ -668,7 +694,7 @@ function renderVoiceTests() {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text: $('text').value, voice: v.name, lang: v.language,
-            rate: +$('rate').value, pitch: +$('pitch').value, volume: +$('volume').value
+            speed: +$('speed').value, pitch: +$('pitch').value, volume: +$('volume').value
           })
         });
         const data = await res.json();
@@ -696,7 +722,7 @@ function payload() {
     text: $('text').value,
     voice: v.voice,
     lang: v.lang,
-    rate: +$('rate').value,
+    speed: +$('speed').value,
     pitch: +$('pitch').value,
     volume: +$('volume').value
   };
@@ -812,7 +838,7 @@ $('download').onclick = () => {
   a.click();
 };
 $('text').addEventListener('input', updateCounter);
-for (const id of ['rate', 'pitch', 'volume']) {
+for (const id of ['speed', 'pitch', 'volume']) {
   $(id).addEventListener('input', () => { $(id + 'Val').textContent = (+$(id).value).toFixed(2); });
 }
 document.addEventListener('keydown', (e) => {
@@ -837,6 +863,8 @@ def main() -> None:
         raise SystemExit(f"siritts binary not found at {binary}. Run `make` first.")
     if not shutil.which("afplay"):
         print("warning: afplay not found; /api/speak will not play audio")
+    if not shutil.which("ffmpeg"):
+        print("warning: ffmpeg not found; speed != 1.0 will fail (brew install ffmpeg)")
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
